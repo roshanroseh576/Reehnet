@@ -5,7 +5,410 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Reehnet · பராமரிப்பு</title>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
-  <link rel="stylesheet" href="index.css">
+  <style>
+    /* ========== Index.css ========== */
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'Segoe UI', 'Poppins', system-ui, -apple-system, sans-serif;
+      background: linear-gradient(145deg, #eef7ff 0%, #d4e9ff 100%);
+      padding: 1.5rem;
+      margin: 0;
+      position: relative;
+    }
+
+    body::before {
+      content: '';
+      position: absolute;
+      width: 100%;
+      height: 100%;
+      background: radial-gradient(circle at 30% 40%, rgba(0, 120, 255, 0.08) 0%, transparent 60%);
+      pointer-events: none;
+    }
+
+    .maintenance-container {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 1.8rem;
+      max-width: 750px;
+      width: 100%;
+      position: relative;
+      z-index: 2;
+    }
+
+    /* --- Icon with pulse --- */
+    .icon-wrapper {
+      position: relative;
+      width: 90px;
+      height: 90px;
+      background: white;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 20px 35px -8px rgba(0, 90, 200, 0.25), 0 0 0 2px rgba(255, 255, 255, 0.8) inset;
+      color: #0a6eff;
+      font-size: 2.6rem;
+      animation: floatIcon 3s ease-in-out infinite;
+    }
+
+    @keyframes floatIcon {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-6px); }
+    }
+
+    .pulse-ring {
+      position: absolute;
+      width: 100%;
+      height: 100%;
+      border-radius: 50%;
+      background: rgba(10, 110, 255, 0.15);
+      animation: ringPulse 2.2s infinite;
+    }
+
+    @keyframes ringPulse {
+      0% { transform: scale(1); opacity: 0.7; }
+      100% { transform: scale(1.6); opacity: 0; }
+    }
+
+    /* --- ADVANCED MODEL MESSAGE BOX --- */
+    .glass-message-box {
+      width: 100%;
+      background: rgba(255, 255, 255, 0.75);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-radius: 42px;
+      padding: 2.4rem 2rem 2rem 2rem;
+      box-shadow:
+        0 30px 45px -18px rgba(0, 80, 200, 0.4),
+        0 0 0 1px rgba(255, 255, 255, 0.7) inset,
+        0 0 30px rgba(0, 140, 255, 0.2);
+      border: 1px solid rgba(255, 255, 255, 0.8);
+      position: relative;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      transition: transform 0.3s, box-shadow 0.3s;
+    }
+
+    .glow-line {
+      position: absolute;
+      top: 0;
+      left: 15%;
+      width: 70%;
+      height: 4px;
+      background: linear-gradient(90deg, transparent, #2d8cff, #7abaff, #2d8cff, transparent);
+      border-radius: 10px;
+      filter: blur(1.5px);
+      animation: glowMove 4s linear infinite;
+      opacity: 0.9;
+    }
+
+    @keyframes glowMove {
+      0% { transform: translateX(-10%); opacity: 0.4; }
+      50% { transform: translateX(10%); opacity: 1; }
+      100% { transform: translateX(-10%); opacity: 0.4; }
+    }
+
+    .title {
+      font-size: 2.2rem;
+      font-weight: 700;
+      color: #0b2b4b;
+      margin-bottom: 1.6rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 0.3rem;
+      line-height: 1.3;
+    }
+
+    .app-name {
+      background: linear-gradient(135deg, #0a4e9e, #1e7bff);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      text-shadow: 0 2px 8px rgba(0, 110, 255, 0.2);
+      font-weight: 800;
+    }
+
+    .timing-box {
+      background: rgba(0, 105, 255, 0.07);
+      border: 1px solid rgba(0, 110, 255, 0.2);
+      border-radius: 100px;
+      padding: 0.85rem 1.8rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.8rem;
+      flex-wrap: wrap;
+      margin-bottom: 1.2rem;
+      box-shadow: 0 4px 12px rgba(0, 110, 255, 0.08);
+      backdrop-filter: blur(5px);
+    }
+
+    .time-icon {
+      color: #0a6eff;
+      font-size: 1.3rem;
+      opacity: 0.9;
+    }
+
+    .tamil-timing {
+      font-size: 1.25rem;
+      font-weight: 500;
+      color: #13427a;
+      letter-spacing: 0.3px;
+      word-break: break-word;
+    }
+
+    .highlight {
+      font-weight: 800;
+      color: #0066ff;
+      background: rgba(0, 102, 255, 0.1);
+      padding: 0.15rem 0.5rem;
+      border-radius: 40px;
+      display: inline-block;
+      line-height: 1.4;
+    }
+
+    /* --- Live time display --- */
+    .live-time-box {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.6rem;
+      background: linear-gradient(135deg, rgba(30, 123, 255, 0.12), rgba(97, 165, 255, 0.08));
+      border: 1px solid rgba(30, 123, 255, 0.25);
+      padding: 0.65rem 1.5rem;
+      border-radius: 100px;
+      margin-bottom: 1.6rem;
+      color: #0a4e9e;
+      font-size: 1.05rem;
+      font-weight: 500;
+      box-shadow: 0 4px 15px rgba(0, 110, 255, 0.1);
+      backdrop-filter: blur(5px);
+    }
+
+    .live-time-box i {
+      color: #1e7bff;
+      font-size: 1.1rem;
+    }
+
+    .live-time-label {
+      color: #13427a;
+      font-weight: 500;
+    }
+
+    .live-time-value {
+      font-family: 'Courier New', monospace;
+      font-weight: 800;
+      font-size: 1.2rem;
+      color: #0066ff;
+      letter-spacing: 1.5px;
+      background: white;
+      padding: 0.15rem 0.7rem;
+      border-radius: 30px;
+      box-shadow: 0 2px 8px rgba(0, 102, 255, 0.15);
+      min-width: 110px;
+      display: inline-block;
+      text-align: center;
+    }
+
+    .status-message {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.6rem;
+      background: white;
+      padding: 0.75rem 1.5rem;
+      border-radius: 100px;
+      box-shadow: 0 6px 14px rgba(0, 100, 255, 0.12), 0 0 0 1px rgba(255, 255, 255, 0.9);
+      margin-bottom: 1.2rem;
+      width: fit-content;
+      max-width: 100%;
+    }
+
+    .dot {
+      width: 12px;
+      height: 12px;
+      background: #0a8cff;
+      border-radius: 50%;
+      display: inline-block;
+      box-shadow: 0 0 12px #0a8cff;
+      animation: blinkDot 1.5s infinite;
+    }
+
+    @keyframes blinkDot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(0.9); }
+    }
+
+    .status-text {
+      font-size: 1.1rem;
+      font-weight: 600;
+      color: #0a2e5c;
+      letter-spacing: 0.3px;
+    }
+
+    .sub-text {
+      color: #2d5f8a;
+      font-size: 0.95rem;
+      margin-bottom: 1.4rem;
+      font-weight: 400;
+      opacity: 0.9;
+      width: 100%;
+    }
+
+    /* --- Apology box --- */
+    .apology-box {
+      width: 100%;
+      background: linear-gradient(135deg, rgba(255, 255, 255, 0.9), rgba(230, 244, 255, 0.95));
+      border: 1.5px dashed rgba(30, 123, 255, 0.4);
+      border-radius: 22px;
+      padding: 1.2rem 1.4rem;
+      margin-bottom: 1.4rem;
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      box-shadow: 0 8px 20px -8px rgba(0, 110, 255, 0.2);
+      animation: softPulse 3s ease-in-out infinite;
+    }
+
+    @keyframes softPulse {
+      0%, 100% { box-shadow: 0 8px 20px -8px rgba(0, 110, 255, 0.2); }
+      50% { box-shadow: 0 8px 26px -4px rgba(0, 110, 255, 0.35); }
+    }
+
+    .apology-box > i {
+      color: #ff4d6d;
+      font-size: 1.6rem;
+      flex-shrink: 0;
+      animation: heartBeat 1.6s ease-in-out infinite;
+    }
+
+    @keyframes heartBeat {
+      0%, 100% { transform: scale(1); }
+      30% { transform: scale(1.15); }
+      60% { transform: scale(0.95); }
+    }
+
+    .apology-text {
+      text-align: left;
+      color: #0b2b4b;
+      font-size: 1.05rem;
+      font-weight: 500;
+      line-height: 1.6;
+      margin: 0;
+    }
+
+    .thanks {
+      font-weight: 800;
+      font-size: 1.15rem;
+      background: linear-gradient(135deg, #0a4e9e, #1e7bff);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      letter-spacing: 0.5px;
+    }
+
+    .progress-bar {
+      width: 80%;
+      height: 6px;
+      background: rgba(0, 90, 200, 0.15);
+      border-radius: 20px;
+      overflow: hidden;
+      box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.05);
+    }
+
+    .progress-fill {
+      width: 68%;
+      height: 100%;
+      background: linear-gradient(90deg, #1e7bff, #61a5ff, #1e7bff);
+      border-radius: 20px;
+      animation: loadProgress 2.8s infinite alternate ease-in-out;
+      box-shadow: 0 0 12px rgba(30, 123, 255, 0.6);
+    }
+
+    @keyframes loadProgress {
+      0% { width: 45%; opacity: 0.9; }
+      100% { width: 85%; opacity: 1; }
+    }
+
+    .footer-note {
+      font-size: 0.9rem;
+      color: #2b5b8a;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      background: rgba(255, 255, 255, 0.6);
+      backdrop-filter: blur(5px);
+      padding: 0.5rem 1.4rem;
+      border-radius: 50px;
+      border: 1px solid rgba(255, 255, 255, 0.9);
+      box-shadow: 0 6px 12px rgba(0, 80, 180, 0.1);
+      font-weight: 500;
+      letter-spacing: 0.3px;
+    }
+
+    .footer-note i {
+      color: #1e7bff;
+      font-size: 0.95rem;
+    }
+
+    /* responsive */
+    @media (max-width: 520px) {
+      .glass-message-box {
+        padding: 2rem 1.2rem 1.6rem 1.2rem;
+        border-radius: 32px;
+      }
+      .title { font-size: 1.8rem; }
+      .tamil-timing { font-size: 1.05rem; }
+      .timing-box { padding: 0.7rem 1rem; gap: 0.5rem; }
+      .status-text { font-size: 0.98rem; }
+      .status-message { padding: 0.6rem 1rem; }
+      .sub-text { font-size: 0.85rem; }
+      .icon-wrapper { width: 75px; height: 75px; font-size: 2.2rem; }
+      .live-time-box {
+        font-size: 0.95rem;
+        padding: 0.55rem 1rem;
+        flex-wrap: wrap;
+        gap: 0.4rem;
+      }
+      .live-time-value { font-size: 1.05rem; min-width: 95px; }
+      .apology-box { padding: 1rem; gap: 0.7rem; }
+      .apology-text { font-size: 0.95rem; }
+      .thanks { font-size: 1.05rem; }
+      .apology-box > i { font-size: 1.3rem; }
+    }
+
+    /* entry animation */
+    @keyframes fadeSlide {
+      0% { opacity: 0; transform: translateY(18px); }
+      100% { opacity: 1; transform: translateY(0); }
+    }
+
+    .glass-message-box {
+      animation: fadeSlide 0.7s cubic-bezier(0.2, 0.9, 0.3, 1) forwards;
+    }
+
+    .icon-wrapper {
+      animation: fadeSlide 0.6s 0.1s both, floatIcon 3s 1s infinite ease-in-out;
+    }
+
+    .footer-note {
+      animation: fadeSlide 0.7s 0.2s both;
+    }
+  </style>
 </head>
 <body>
   <div class="maintenance-container">
@@ -24,7 +427,7 @@
         <span class="app-name">Reehnet</span> பராமரிப்பு
       </h1>
 
-      <!-- Timing message with live dynamic time -->
+      <!-- Timing message -->
       <div class="timing-box">
         <i class="fas fa-clock time-icon"></i>
         <p class="tamil-timing">
@@ -32,14 +435,14 @@
         </p>
       </div>
 
-      <!-- Live current time display (JS powered) -->
+      <!-- Live current time display -->
       <div class="live-time-box">
         <i class="fas fa-hourglass-half"></i>
         <span class="live-time-label">தற்போதைய நேரம்:</span>
         <span id="liveClock" class="live-time-value">--:--:--</span>
       </div>
 
-      <!-- Maintenance ongoing status -->
+      <!-- Maintenance status -->
       <div class="status-message">
         <span class="dot"></span>
         <span class="status-text">பராமரிப்பு பணிகள் நடைபெறுகின்றன</span>
@@ -47,7 +450,7 @@
 
       <p class="sub-text">Maintenance works in progress. We'll be back shortly.</p>
 
-      <!-- Apology message to customer (Tamil) -->
+      <!-- Apology message -->
       <div class="apology-box">
         <i class="fas fa-heart"></i>
         <p class="apology-text">
@@ -68,6 +471,69 @@
     </div>
   </div>
 
-  <script src="index.js"></script>
+  <script>
+    // ========== Index.js ==========
+    document.addEventListener('DOMContentLoaded', () => {
+      // ---------- Live clock ----------
+      const liveClockEl = document.getElementById('liveClock');
+
+      function updateClock() {
+        if (!liveClockEl) return;
+        const now = new Date();
+        let hours = now.getHours();
+        const minutes = now.getMinutes().toString().padStart(2, '0');
+        const seconds = now.getSeconds().toString().padStart(2, '0');
+
+        const period = hours >= 12 ? 'மாலை' : 'காலை';
+        let displayHours = hours % 12;
+        if (displayHours === 0) displayHours = 12;
+
+        const formattedTime = `${displayHours.toString().padStart(2, '0')}:${minutes}:${seconds} ${period}`;
+        liveClockEl.textContent = formattedTime;
+      }
+
+      updateClock();
+      setInterval(updateClock, 1000);
+
+      // ---------- Hover effect on message card ----------
+      const messageBox = document.querySelector('.glass-message-box');
+      if (messageBox) {
+        messageBox.addEventListener('mouseenter', () => {
+          messageBox.style.transform = 'scale(1.01)';
+          messageBox.style.boxShadow =
+            '0 35px 55px -16px rgba(0, 110, 255, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.9) inset';
+        });
+        messageBox.addEventListener('mouseleave', () => {
+          messageBox.style.transform = 'scale(1)';
+          messageBox.style.boxShadow =
+            '0 30px 45px -18px rgba(0, 80, 200, 0.4), 0 0 0 1px rgba(255, 255, 255, 0.7) inset, 0 0 30px rgba(0, 140, 255, 0.2)';
+        });
+      }
+
+      // ---------- Status message hover ----------
+      const statusMsg = document.querySelector('.status-message');
+      if (statusMsg) {
+        statusMsg.addEventListener('mouseenter', () => {
+          statusMsg.style.transition = 'background 0.2s';
+          statusMsg.style.background = 'rgba(255, 255, 255, 0.95)';
+        });
+        statusMsg.addEventListener('mouseleave', () => {
+          statusMsg.style.background = 'white';
+        });
+      }
+
+      // ---------- Tooltip on icon ----------
+      const iconWrapper = document.querySelector('.icon-wrapper');
+      if (iconWrapper) {
+        iconWrapper.setAttribute('title', 'Reehnet பராமரிப்பு பணிகள் நடைபெறுகின்றன');
+      }
+
+      // ---------- Console log ----------
+      console.log(
+        '%c🔵 Reehnet maintenance active — 12.51 PM to 6 PM. We apologize for the inconvenience. நன்றி!',
+        'color: #0a6eff; font-weight: 600; font-size: 13px;'
+      );
+    });
+  </script>
 </body>
 </html>
