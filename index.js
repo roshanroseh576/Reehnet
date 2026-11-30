@@ -412,3 +412,5 @@ function renderActivity(list) {
     return `<div class="card act">
       <div class="act-head"><b>${esc(o.packageName)}</b>
         <span class="chip ${unpaid ? "chip-orange" : "chip-blue"}">${unpaid ? "Payment
+};
+}
