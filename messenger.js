@@ -1,7 +1,9 @@
-// messenger.js - assistant chat: Hi -> language choice (3 languages) -> live agent
+// messenger.js (CUSTOMER app) - assistant chat: Hi -> language choice -> live agent
+// NEW: send photos + documents. Delete / clear all hides messages ONLY in this customer's app
+//      (saved as chats/{phone}.customerHidden + customerClearedAt). Nothing is deleted from Firebase.
 import {
-  db, doc, getDoc, getDocs, setDoc, addDoc, collection, query, where, orderBy, limit, limitToLast, onSnapshot, serverTimestamp, writeBatch,
-  esc, toDate, getSession, toast, loadBranding, confirmBox, choiceBox
+  db, doc, getDoc, setDoc, addDoc, collection, query, orderBy, limitToLast, onSnapshot, serverTimestamp, arrayUnion,
+  esc, toDate, getSession, toast, loadBranding, confirmBox, choiceBox, thumb
 } from "./firebase-init.js";
 
 const $ = (id) => document.getElementById(id);
@@ -38,6 +40,8 @@ const DEFAULTS = {
   }
 };
 
+const MAX_FILE_MB = 10;
+
 let cfg = DEFAULTS;
 let chat = {};
 let user = {};
@@ -46,8 +50,8 @@ let lastMsgs = [];
 let brand = {}, firstChatSnap = true, firstMsgSnap = true;
 let typingOn = false, typingTimer = null, lastTypeMark = 0, lastTypedAt = 0;
 let selecting = false, allSelected = false;
+let pendingFile = null, previewUrl = "";
 const selected = new Set();
-
 
 async function init() {
   try {
@@ -58,9 +62,9 @@ async function init() {
   } catch (e) { console.error(e); }
   drawMe();
 
-  // chat state: status banner + "agent is typing" (a new adminTypingAt value = typing again)
+  // chat state: status banner + "agent is typing" + this customer's hidden / cleared messages
   onSnapshot(chatRef, (s) => {
-    chat = s.data() || {};
+    chat = s.data({ serverTimestamps: "estimate" }) || {};
     const mark = toDate(chat.adminTypingAt)?.getTime() || 0;
     if (mark && mark !== lastTypeMark) { lastTypeMark = mark; if (!firstChatSnap) showTyping(); }
     firstChatSnap = false;
@@ -83,8 +87,7 @@ async function init() {
   $("composer").onsubmit = async (e) => {
     e.preventDefault();
     const text = $("text").value.trim();
-    if (!text || busy) return;
-    $("text").value = "";
+    if ((!text && !pendingFile) || busy) return;
     playSound("send");
     await handleInput(text);
   };
@@ -94,6 +97,7 @@ async function init() {
     lastTypedAt = Date.now();
     setDoc(chatRef, { customerTypingAt: serverTimestamp() }, { merge: true }).catch(() => {});
   });
+  setupAttach();
   setupSelection();
 }
 
@@ -101,6 +105,17 @@ function drawMe() {
   $("me-name").textContent = user.name || "My profile";
   $("me-phone").textContent = phone;
   $("me-av").innerHTML = (user.photoUrl || user.photoBase64) ? `<img src="${esc((user.photoUrl || user.photoBase64))}" alt="">` : esc((user.name || "R").charAt(0).toUpperCase());
+}
+
+/* ---------- messages this customer deleted / cleared (only hidden here, still in Firebase) ---------- */
+function visibleMsgs() {
+  const hid = new Set(chat.customerHidden || []);
+  const clr = toDate(chat.customerClearedAt)?.getTime() || 0;
+  return lastMsgs.filter((m) => {
+    if (hid.has(m.id)) return false;
+    const t = toDate(m.createdAt)?.getTime();
+    return !(clr && t && t <= clr);
+  });
 }
 
 /* ---------- typing indicator ---------- */
@@ -130,6 +145,51 @@ function playSound(kind) {
   beep(kind);
 }
 
+/* ---------- attachments: photo / document ---------- */
+const sizeText = (b) => (b >= 1048576 ? (b / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(b / 1024)) + " KB");
+const isImg = (mime) => String(mime || "").startsWith("image/");
+const attachLabel = (a) => (a ? (isImg(a.mime) ? "📷 Photo" : "📎 " + (a.name || "File")) : "");
+
+function setupAttach() {
+  $("attach").onclick = () => { if (!busy) $("file-input").click(); };
+  $("file-input").onchange = (e) => {
+    const f = e.target.files[0];
+    e.target.value = "";
+    if (!f) return;
+    if (f.size > MAX_FILE_MB * 1024 * 1024) return toast("File is too large (maximum " + MAX_FILE_MB + " MB)");
+    setFile(f);
+  };
+  $("fp-x").onclick = () => { if (!busy) clearFile(); };
+}
+function setFile(f) {
+  clearFile();
+  pendingFile = f;
+  const img = isImg(f.type);
+  if (img) { previewUrl = URL.createObjectURL(f); $("fp-img").src = previewUrl; }
+  $("fp-img").hidden = !img;
+  $("fp-icon").hidden = img;
+  $("fp-name").textContent = f.name || (img ? "Photo" : "File");
+  $("fp-size").textContent = sizeText(f.size);
+  $("file-preview").hidden = false;
+}
+function clearFile() {
+  if (previewUrl) { URL.revokeObjectURL(previewUrl); previewUrl = ""; }
+  pendingFile = null;
+  $("file-preview").hidden = true;
+  $("fp-img").removeAttribute("src");
+}
+async function uploadAttachment(file) {
+  const { uploadFile } = await import("./cloudinary.js");     // file goes to Cloudinary; Firebase keeps only the link
+  const up = await uploadFile(file, { tag: "chat", maxW: 1600, onProgress: (p) => { $("fp-size").textContent = "Uploading " + p + "%"; } });
+  return { url: up.url, kind: up.kind, name: file.name || "file", bytes: up.bytes || file.size, mime: file.type || "" };
+}
+const FILE_SVG = '<svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h8"/></svg>';
+function attachHTML(a) {
+  if (!a || !a.url) return "";
+  if (isImg(a.mime)) return `<a class="att-img" href="${esc(a.url)}" target="_blank" rel="noopener"><img src="${esc(thumb(a.url, 600))}" alt="" loading="lazy"></a>`;
+  return `<a class="att-file" href="${esc(a.url)}" target="_blank" rel="noopener"><span class="att-ico">${FILE_SVG}</span><span class="att-meta"><b>${esc(a.name || "File")}</b><small>${a.bytes ? sizeText(a.bytes) + " • " : ""}Tap to open</small></span></a>`;
+}
+
 /* ---------- writing ---------- */
 const addMsg = (sender, text, extra = {}) =>
   addDoc(msgsCol, { sender, text, createdAt: serverTimestamp(), ...extra });
@@ -151,20 +211,29 @@ const matchLang = (t) => {
 
 async function handleInput(text) {
   busy = true;
+  $("send-btn").disabled = true;
+  let sent = false;
   try {
-    await addMsg("customer", text);
-    await touchChat({ lastMessage: text, lastSender: "customer", unreadAdmin: true });
+    const file = pendingFile;
+    const attachment = file ? await uploadAttachment(file) : null;   // if this fails, nothing is sent and the file stays in the preview
+    await addMsg("customer", text, attachment ? { attachment } : {});
+    sent = true;
+    $("text").value = "";
+    clearFile();
+    await touchChat({ lastMessage: text || attachLabel(attachment), lastSender: "customer", unreadAdmin: true });
     const st = chat.status || "closed";
     if (st === "waiting" || st === "live") return;           // a human takes over
     if (st === "language") {
-      const l = matchLang(text);
+      const l = text && matchLang(text);
       if (l) return connect(l);
       return sendLanguageChoice();                            // ask again
     }
-    if (isGreeting(text)) return sendLanguageChoice();
+    if (text && isGreeting(text)) return sendLanguageChoice();
     await addMsg("bot", joinLangs(cfg.fallback));
-  } catch (e) { console.error(e); toast("Could not send. Try again."); }
-  finally { busy = false; }
+  } catch (e) {
+    console.error(e);
+    toast(!sent && e.message && e.message.length < 90 ? e.message : "Could not send. Try again.");
+  } finally { busy = false; $("send-btn").disabled = false; $("fp-size").textContent = pendingFile ? sizeText(pendingFile.size) : ""; }
 }
 
 async function sendLanguageChoice() {
@@ -223,55 +292,59 @@ async function restartFromMenu() {
 
 function renderMsgs() {
   const box = $("msgs");
-  if (!lastMsgs.length) { box.innerHTML = `<div class="empty">Type <b>Hi</b> to start chatting.</div>`; return; }
-  const lastIdx = lastMsgs.length - 1;
+  const list = visibleMsgs();
+  if (!list.length) { box.innerHTML = `<div class="empty">Type <b>Hi</b> to start chatting.</div>` + (typingOn ? '<div class="msg admin typing"><span class="who">Agent</span><div class="bubble"><i></i><i></i><i></i></div></div>' : ""); return; }
+  const lastIdx = list.length - 1;
   box.classList.toggle("selecting", selecting);
-  box.innerHTML = lastMsgs.map((m, i) => {
+  box.innerHTML = list.map((m, i) => {
     const t = toDate(m.createdAt);
     const time = t ? t.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
     const who = m.sender === "bot" ? "Assistant" : m.sender === "admin" ? "Agent" : "";
     const opts = i === lastIdx && m.options && chat.status === "language"
       ? `<div class="opts">${m.options.map((o, k) => `<button class="btn btn-ghost" data-lang="${k}">${esc(o.label)}</button>`).join("")}</div>` : "";
+    const att = attachHTML(m.attachment);
     return `<div class="msg ${esc(m.sender)} ${selected.has(m.id) ? "picked" : ""}" data-id="${esc(m.id)}">
       ${who ? `<span class="who">${who}</span>` : ""}
-      <div class="bubble">${esc(m.text)}</div>${opts}
+      <div class="bubble ${att ? "has-att" : ""}">${att}${m.text ? `<div class="txt">${esc(m.text)}</div>` : ""}</div>${opts}
       <span class="time">${time}</span></div>`;
   }).join("") + (typingOn ? '<div class="msg admin typing"><span class="who">Agent</span><div class="bubble"><i></i><i></i><i></i></div></div>' : "");
-  const opts = lastMsgs[lastIdx]?.options;
+  const opts = list[lastIdx]?.options;
   box.querySelectorAll("[data-lang]").forEach((b) => (b.onclick = () => pickLanguage(opts[Number(b.dataset.lang)])));
+  box.querySelectorAll(".att-img img").forEach((im) => im.addEventListener("load", () => { box.scrollTop = box.scrollHeight; }, { once: true }));
   box.scrollTop = box.scrollHeight;
 }
 
-/* ---------- press and hold your own message -> Select / Delete ---------- */
-const mine = (id) => lastMsgs.find((m) => m.id === id && m.sender === "customer");
+/* ---------- press and hold ANY message -> Select / Delete (only from this app) ---------- */
+const byId = (id) => lastMsgs.find((m) => m.id === id);
 
 function setupSelection() {
   const box = $("msgs");
   let timer = null, fired = false, sx = 0, sy = 0;
   box.addEventListener("pointerdown", (e) => {
-    const el = e.target.closest(".msg.customer");
-    if (!el || selecting) return;
+    const el = e.target.closest(".msg[data-id]");
+    if (!el || selecting || e.target.closest(".opts")) return;
     sx = e.clientX; sy = e.clientY; fired = false;
     timer = setTimeout(() => { fired = true; openMenu(el.dataset.id); }, 550);
   });
   box.addEventListener("pointermove", (e) => { if (timer && Math.hypot(e.clientX - sx, e.clientY - sy) > 10) { clearTimeout(timer); timer = null; } });
   ["pointerup", "pointercancel", "pointerleave"].forEach((ev) => box.addEventListener(ev, () => { clearTimeout(timer); timer = null; }));
-  box.addEventListener("contextmenu", (e) => { if (e.target.closest(".msg.customer")) e.preventDefault(); });
+  box.addEventListener("contextmenu", (e) => { if (e.target.closest(".msg[data-id]")) e.preventDefault(); });
   box.addEventListener("click", (e) => {
-    if (fired) { fired = false; return; }
+    if (fired) { fired = false; e.preventDefault(); return; }
     if (!selecting || e.target.closest("[data-lang]")) return;
-    const el = e.target.closest(".msg.customer");
+    e.preventDefault();                                   // do not open the photo / file while selecting
+    const el = e.target.closest(".msg[data-id]");
     if (el) toggle(el.dataset.id);
   });
 
   $("sel-cancel").onclick = () => setSelecting(false);
   $("sel-all").onclick = () => {
     allSelected = true;
-    lastMsgs.filter((m) => m.sender === "customer").forEach((m) => selected.add(m.id));
+    visibleMsgs().forEach((m) => selected.add(m.id));
     updateSelCount(); renderMsgs();
   };
   $("sel-copy").onclick = async () => {
-    const text = [...selected].map((id) => mine(id)?.text).filter(Boolean).join("\n");
+    const text = [...selected].map((id) => { const m = byId(id); return m ? (m.text || (m.attachment && m.attachment.url) || "") : ""; }).filter(Boolean).join("\n");
     if (!text) return toast("Select a message first");
     try { await navigator.clipboard.writeText(text); toast("Copied"); } catch (e) { toast("Could not copy"); }
   };
@@ -295,26 +368,21 @@ function toggle(id) {
 }
 function updateSelCount() { $("sel-count").textContent = (allSelected ? "All" : selected.size) + " selected"; }
 
+// Delete / clean all = hide in THIS customer's app only. The messages stay in Firebase (the admin still sees them).
 async function removeMessages(ids, everything) {
   if (!ids.length) return toast("Select a message first");
-  const text = everything ? "Delete ALL the messages you sent?" : ids.length === 1 ? "Delete this message?" : `Delete ${ids.length} messages?`;
-  if (!(await confirmBox({ title: "Delete", message: text + " This cannot be undone.", okText: "Delete", cancelText: "Cancel" }))) return;
+  const text = everything ? "Clear this whole chat?" : ids.length === 1 ? "Delete this message?" : `Delete ${ids.length} messages?`;
+  if (!(await confirmBox({ title: "Delete", message: text + " It is removed from your app only.", okText: "Delete", cancelText: "Cancel" }))) return;
   try {
-    if (everything) {                      // also the ones that are not on screen
-      for (;;) {
-        const s = await getDocs(query(msgsCol, where("sender", "==", "customer"), limit(450)));
-        if (!s.docs.length) break;
-        const b = writeBatch(db); s.docs.forEach((d) => b.delete(d.ref)); await b.commit();
-      }
+    if (everything) {
+      await setDoc(chatRef, { phone, customerClearedAt: serverTimestamp(), customerHidden: [] }, { merge: true });
     } else {
       for (let i = 0; i < ids.length; i += 400) {
-        const b = writeBatch(db);
-        ids.slice(i, i + 400).forEach((id) => b.delete(doc(db, "chats", phone, "messages", id)));
-        await b.commit();
+        await setDoc(chatRef, { phone, customerHidden: arrayUnion(...ids.slice(i, i + 400)) }, { merge: true });
       }
     }
     setSelecting(false);
-    toast("Deleted");
+    toast(everything ? "Chat cleared" : "Deleted");
   } catch (e) { console.error(e); toast("Could not delete (" + (e.code || e.message) + ")"); }
 }
 
