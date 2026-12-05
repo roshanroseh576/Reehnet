@@ -43,15 +43,15 @@
   </div>
 
   <form class="composer" id="composer" autocomplete="off">
-    <button class="attach-btn" id="attach" type="button" aria-label="Attach file">
+    <button class="attach-btn" id="attach" type="button" aria-label="Attach photo or document">
       <svg viewBox="0 0 24 24"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
     </button>
     <textarea class="input" id="text" placeholder="Type a message" maxlength="500" rows="1" enterkeyhint="enter"></textarea>
-    <button class="send" type="submit" aria-label="Send">
+    <button class="send" id="send-btn" type="submit" aria-label="Send">
       <svg viewBox="0 0 24 24"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/></svg>
     </button>
   </form>
-  <input type="file" id="file-input" accept="image/*,application/pdf" hidden>
+  <input type="file" id="file-input" accept="image/*,application/pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip" hidden>
 </div>
 <script type="module" src="messenger.js"></script>
 </body>
