@@ -62,7 +62,7 @@ function render() {
       ${d.text ? `<p>${esc(d.text)}</p>` : ""}
     </section>
     ${d.apkUrl ? `<div class="apk-card"><span class="apk-ico">${APK_SVG}</span>
-      <div class="apk-meta"><b>${esc(d.apkName || "Reehnet.apk")}</b><small>Android app (APK)</small></div>
+      <div class="apk-meta"><b>${esc(d.apkName || "Reehnet.apk")}</b><small>Android app (APK)${d.apkBytes ? " • " + (d.apkBytes >= 1048576 ? (d.apkBytes / 1048576).toFixed(1) + " MB" : Math.round(d.apkBytes / 1024) + " KB") : ""}</small></div>
       <a class="btn btn-ghost btn-sm" href="${esc(d.apkUrl)}" target="_blank" rel="noopener" download>Download</a></div>` : ""}
     <div class="inv-actions">
       <button class="btn btn-primary btn-block" id="share">Share with friends</button>
