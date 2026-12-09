@@ -1,6 +1,7 @@
-// package.js - packages grouped by title (Stranger 30, Nonstop, ...). Tap a picture -> details -> Activate -> payment
+// package.js (CUSTOMER) - packages grouped by title (Stranger 30, Nonstop, ...). Tap a picture -> details -> Activate -> payment
+// NEW: groups and packages can be limited to: all customers / customers with N+ completed orders / specific phone numbers
 import {
-  db, doc, getDoc, addDoc, collection, query, where, getDocs, serverTimestamp,
+  db, doc, getDoc, addDoc, collection, query, where, getDocs, getCountFromServer, serverTimestamp,
   streamPages, appendOneByOne, esc, money, getSession, providerOf, thumb,
   loadBranding, toast, confirmBox
 } from "./firebase-init.js";
@@ -13,6 +14,25 @@ $("back").onclick = () => (history.length > 1 ? history.back() : (location.href 
 
 const bySort = (a, b) => (a.sortOrder ?? 999) - (b.sortOrder ?? 999);
 const GRADS = [["#FF8A3D", "#FF5A5F"], ["#22B8CF", "#5C6FFF"], ["#8B5CF6", "#5C6FFF"], ["#0FC16E", "#22B8CF"]];
+
+/* ---------------- audience: who may see a group / package ---------------- */
+let doneOrders = null;
+// number of completed (active) orders: counted on the server, only when something needs it
+async function completed() {
+  if (doneOrders === null) {
+    try {
+      const c = await getCountFromServer(query(collection(db, "orders"), where("phone", "==", phone), where("status", "==", "active")));
+      doneOrders = c.data().count;
+    } catch (e) { console.error(e); doneOrders = 0; }
+  }
+  return doneOrders;
+}
+async function allowed(x) {
+  const t = x.audienceType || "all";
+  if (t === "phones") return Array.isArray(x.phones) && x.phones.includes(phone);
+  if (t === "orders") return (await completed()) >= Number(x.minOrders || 0);
+  return true;
+}
 
 const tileHTML = (p, i) => {
   const [a, b] = GRADS[i % GRADS.length];
@@ -38,6 +58,7 @@ async function init() {
     // groups arrive 4 at a time; for each group its pictures are fetched and shown one by one
     await streamPages(query(collection(db, "packageGroups")), 4, async (page) => {
       for (const g of page.filter((x) => x.active !== false).sort(bySort)) {
+        if (!(await allowed(g))) continue;                       // group is not for this customer
         if (first) { list.innerHTML = ""; first = false; }
         const sec = document.createElement("section");
         sec.className = "grp reveal";
@@ -45,9 +66,15 @@ async function init() {
         list.appendChild(sec);
 
         const snap = await getDocs(query(collection(db, "packages"), where("groupId", "==", g.id)));
-        const items = snap.docs.map((d) => ({ id: d.id, ...d.data() }))
-          .filter((p) => p.active !== false && (!Array.isArray(p.providers) || !p.providers.length || p.providers.includes(provider)))
-          .sort(bySort);
+        const items = [];
+        for (const d of snap.docs) {
+          const p = { id: d.id, ...d.data() };
+          if (p.active === false) continue;
+          if (Array.isArray(p.providers) && p.providers.length && !p.providers.includes(provider)) continue;
+          if (!(await allowed(p))) continue;                     // package is not for this customer
+          items.push(p);
+        }
+        items.sort(bySort);
         if (!items.length) { sec.remove(); continue; }
         items.forEach((p) => (byId[p.id] = p));
         const row = sec.querySelector(".row");
