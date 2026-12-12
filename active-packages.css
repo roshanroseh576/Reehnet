@@ -1,0 +1,17 @@
+/* active-packages.css - compact active package cards on Home + the "All active packages" page */
+.ap-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.ap-head h3 { font-size: 16px; }
+.ap-all { color: var(--primary); font-weight: 600; font-size: 14px; text-decoration: underline; text-underline-offset: 3px; }
+.ap-list { display: grid; gap: 10px; margin-top: 10px; }
+.ap-card { background: #fff; border: 1px solid var(--line); border-radius: 18px; padding: 14px; display: grid; gap: 10px; box-shadow: 0 6px 16px -12px rgba(92, 111, 255, .35); }
+.ap-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.ap-top b { font-size: 17px; letter-spacing: -.2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ap-meta { display: flex; flex-wrap: wrap; gap: 6px 14px; color: var(--soft); font-size: 13px; font-weight: 600; }
+.ap-meta span { display: inline-flex; align-items: center; gap: 5px; }
+.ap-meta svg { width: 15px; height: 15px; }
+.ap-more { justify-self: start; }
+.chip-red { background: #FDECEC; color: var(--red); }
+
+/* All active packages page */
+.aps-body { padding: 16px 18px 50px; display: grid; gap: 16px; }
+.aps-empty { background: #fff; border: 1.5px dashed var(--line); border-radius: 20px; padding: 22px; text-align: center; display: grid; gap: 12px; }
