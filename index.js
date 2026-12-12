@@ -1,4 +1,6 @@
-// index.js - Home page: splash -> permissions -> login/sign up/PIN -> home
+// index.js (CUSTOMER) - Home page: splash -> permissions -> login/sign up/PIN -> home
+// NEW: a customer can have several active packages. Home lists them compactly (name, price, status, server, More button)
+//      and "All active packages" opens active-packages.html with the full cards.
 import {
   db, doc, getDoc, setDoc, updateDoc, collection, query, where, getDocs, onSnapshot, serverTimestamp, orderBy, limit,
   streamPages, appendOneByOne, thumb, esc, toDate, money, sleep, normPhone, isValidPhone, providerOf,
@@ -7,6 +9,9 @@ import {
 } from "./firebase-init.js";
 // push.js is optional: if it is missing or blocked, the app still starts (only background notifications / sound are skipped)
 const push = import("./push.js").catch((e) => { console.warn("push.js not loaded:", e.message); return null; });
+
+// styles of the active package list (separate file, so index.css stays as it is)
+{ const l = document.createElement("link"); l.rel = "stylesheet"; l.href = "active-packages.css"; document.head.appendChild(l); }
 
 const $ = (id) => document.getElementById(id);
 const SCREENS = ["splash", "perms", "auth", "home"];
@@ -302,18 +307,18 @@ async function startHome(phone) {
       : esc((u.name || "R").charAt(0).toUpperCase());
   }));
 
-  // orders (live) - only what Home needs, three small queries instead of the whole history
+  // orders (live) - only what Home needs: all active packages + the unpaid / payment pending ones
   $("pkg-card").innerHTML = '<div class="skel" style="height:230px;border-radius:26px"></div>';
   $("activity").innerHTML = '<div class="skel"></div>';
   activityShown = false;
   const live = { active: [], unpaid: [], payment_pending: [] }, got = {};
   const byNew = (x, y) => (toDate(y.createdAt)?.getTime() || 0) - (toDate(x.createdAt)?.getTime() || 0);
   const refresh = () => {
-    if (got.active) renderPackage([...live.active].sort(byNew)[0], packageLink);
+    if (got.active) renderActivePackages([...live.active].sort(byNew), packageLink);
     if (got.unpaid && got.payment_pending) renderActivity([...live.unpaid, ...live.payment_pending].sort(byNew));
   };
   for (const st of ["active", "unpaid", "payment_pending"]) {
-    unsubs.push(onSnapshot(query(collection(db, "orders"), where("phone", "==", phone), where("status", "==", st), limit(5)), (snap) => {
+    unsubs.push(onSnapshot(query(collection(db, "orders"), where("phone", "==", phone), where("status", "==", st), limit(st === "active" ? 30 : 5)), (snap) => {
       live[st] = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
       got[st] = true; refresh();
     }, (e) => { console.error(e); got[st] = true; refresh(); }));
@@ -324,87 +329,48 @@ async function startHome(phone) {
 }
 
 const SVG = {
-  bolt: '<svg class="i" viewBox="0 0 24 24" style="stroke:#5C6FFF"><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/></svg>',
   server: '<svg class="i" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="7" rx="2"/><rect x="3" y="14" width="18" height="7" rx="2"/><path d="M7 6.5h.01M7 17.5h.01"/></svg>',
-  globe: '<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18"/></svg>',
-  cal: '<svg class="i" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
   clock: '<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
-  ok: '<svg class="i" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
-  bad: '<svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   out: '<svg class="i" viewBox="0 0 24 24"><path d="M7 17L17 7M8 7h9v9"/></svg>'
 };
-const gb = (n) => `${Number(Number(n || 0).toFixed(1))} GB`;
+const SHOW_ON_HOME = 3;      // the rest are on the "All active packages" page
 
-function renderPackage(o, packageLink) {
+// opens the link the admin saved for this customer's package (More button); vless:// vmess:// trojan:// links are copied
+async function openMore(o) {
+  const link = o.moreLink || o.configLink || "";
+  if (!link) return toast("No link has been added for this package yet");
+  if (/^https?:\/\//i.test(link)) { if (!window.open(link, "_blank", "noopener")) location.href = link; return; }
+  try { await navigator.clipboard.writeText(link); toast("Config copied"); }
+  catch { toast("Could not copy the config"); }
+}
+
+function apCard(o) {
+  const exp = toDate(o.expiryDate);
+  const days = exp ? Math.ceil((exp - Date.now()) / 86400000) : null;
+  const expired = days !== null && days <= 0;
+  return `<div class="ap-card">
+    <div class="ap-top"><b>${esc(o.packageName)}</b><span class="chip ${expired ? "chip-red" : "chip-green"}">${expired ? "Expired" : "Active"}</span></div>
+    <div class="ap-meta">
+      <span>${money(o.price)}</span>
+      ${o.serverName ? `<span>${SVG.server}${esc(o.serverName)}</span>` : ""}
+      ${days !== null ? `<span>${SVG.clock}${expired ? "Expired" : days + " day" + (days === 1 ? "" : "s") + " left"}</span>` : ""}
+    </div>
+    <button class="btn btn-dark btn-sm ap-more" data-more="${esc(o.id)}">More ${SVG.out}</button>
+  </div>`;
+}
+
+function renderActivePackages(list, packageLink) {
   const box = $("pkg-card");
-  if (!o) {
+  if (!list.length) {
     box.innerHTML = `<div class="pkg-empty"><b>No active package</b>
       <span class="muted">Choose a V2RAY package to get connected.</span>
       <a class="btn btn-primary" href="${esc(packageLink)}">View packages</a></div>`;
     return;
   }
-  const total = Number(o.dataTotalGB || 0);          // 0 = unlimited
-  const used = Number(o.dataUsedGB || 0);
-  const left = Math.max(0, total - used);
-  const pct = total ? Math.min(100, Math.round((used / total) * 100)) : 0;
-  const exp = toDate(o.expiryDate);
-  const days = exp ? Math.ceil((exp - Date.now()) / 86400000) : null;
-  const expired = days !== null && days <= 0;
-  const C = 2 * Math.PI * 42;                         // donut circumference (r = 42)
-  const link = o.configLink || "";
-  const isWeb = /^https?:\/\//i.test(link);
-
   box.innerHTML = `
-    <div class="pkg">
-      <div class="pkg-top">
-        <div class="pkg-title"><b>${esc(o.packageName)}</b><span class="pkg-badge">${esc(o.packageType || "GB PACKAGE")}</span></div>
-        <span class="pkg-bolt">${SVG.bolt}</span>
-      </div>
-      <div class="pkg-meta">
-        ${o.serverName ? `<span>${SVG.server}${esc(o.serverName)}</span>` : ""}
-        <span>${SVG.globe}${esc(o.protocol || "V2RAY")}</span>
-      </div>
-
-      <div class="pkg-mid">
-        <div class="donut">
-          <svg viewBox="0 0 100 100">
-            <defs><linearGradient id="donutGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5C6FFF"/><stop offset="1" stop-color="#9B6BFF"/></linearGradient></defs>
-            <circle class="bg" cx="50" cy="50" r="42"/>
-            <circle class="fg" cx="50" cy="50" r="42" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - pct / 100)}"/>
-          </svg>
-          <div class="donut-text"><b>${total ? pct + "%" : "∞"}</b><small>USED</small></div>
-        </div>
-        <div class="pkg-right">
-          <div class="tiles">
-            <div class="tile"><small>TOTAL</small><b>${total ? gb(total) : "Unlimited"}</b></div>
-            <div class="tile used"><small>USED</small><b>${gb(used)}</b></div>
-            <div class="tile left"><small>LEFT</small><b>${total ? gb(left) : "-"}</b></div>
-          </div>
-          <div class="bar"><i style="width:${pct}%"></i></div>
-        </div>
-      </div>
-
-      <div class="pkg-info">
-        <div class="info"><span class="ico cal">${SVG.cal}</span><div><small>VALID</small><b>${esc(o.validityDays || "-")} Days</b></div></div>
-        <div class="info"><span class="ico ${expired ? "bad" : "clock"}">${SVG.clock}</span><div><small>DAYS LEFT</small><b class="${expired ? "bad" : ""}">${days === null ? "-" : expired ? "Expired" : days + " Days"}</b></div></div>
-        <div class="info"><span class="ico ${expired ? "bad" : "ok"}">${expired ? SVG.bad : SVG.ok}</span><div><small>EXPIRY</small><b>${exp ? exp.toLocaleDateString("en-CA") : "-"}</b></div></div>
-      </div>
-
-      <div class="pkg-actions">
-        ${link ? (isWeb
-          ? `<a class="btn btn-dark" href="${esc(link)}" target="_blank" rel="noopener">View V2RAY Config ${SVG.out}</a>`
-          : `<button class="btn btn-dark" id="copy-config">View V2RAY Config ${SVG.out}</button>`)
-          : `<span></span>`}
-        <a class="btn btn-light" href="${esc(packageLink)}">Renew</a>
-      </div>
-    </div>`;
-
-  // vless:// vmess:// trojan:// links cannot open as a page, so they are copied to the clipboard
-  const cp = $("copy-config");
-  if (cp) cp.onclick = async () => {
-    try { await navigator.clipboard.writeText(link); toast("Config copied"); }
-    catch { toast("Could not copy the config"); }
-  };
+    <div class="ap-head"><h3>Active packages</h3><a class="ap-all" href="active-packages.html">All active packages${list.length > SHOW_ON_HOME ? " (" + list.length + ")" : ""}</a></div>
+    <div class="ap-list">${list.slice(0, SHOW_ON_HOME).map(apCard).join("")}</div>`;
+  box.querySelectorAll("[data-more]").forEach((b) => (b.onclick = () => openMore(list.find((o) => o.id === b.dataset.more))));
 }
 
 function renderActivity(list) {
