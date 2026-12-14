@@ -1,6 +1,7 @@
 // index.js (CUSTOMER) - Home page: splash -> permissions -> login/sign up/PIN -> home
 // NEW: a customer can have several active packages. Home lists them compactly (name, price, status, server, More button)
-//      and "All active packages" opens active-packages.html with the full cards.
+//      and "All active packages" opens active-packages.html with the details of each package.
+//      Every package has two buttons: "Data using details" (opens its link) and "Copy Config Code".
 import {
   db, doc, getDoc, setDoc, updateDoc, collection, query, where, getDocs, onSnapshot, serverTimestamp, orderBy, limit,
   streamPages, appendOneByOne, thumb, esc, toDate, money, sleep, normPhone, isValidPhone, providerOf,
@@ -335,13 +336,26 @@ const SVG = {
 };
 const SHOW_ON_HOME = 3;      // the rest are on the "All active packages" page
 
-// opens the link the admin saved for this customer's package (More button); vless:// vmess:// trojan:// links are copied
-async function openMore(o) {
-  const link = o.moreLink || o.configLink || "";
-  if (!link) return toast("No link has been added for this package yet");
-  if (/^https?:\/\//i.test(link)) { if (!window.open(link, "_blank", "noopener")) location.href = link; return; }
-  try { await navigator.clipboard.writeText(link); toast("Config copied"); }
-  catch { toast("Could not copy the config"); }
+// copies text (works inside WebView / APK too)
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch { /* try the old way */ }
+  try {
+    const t = document.createElement("textarea");
+    t.value = text; t.style.cssText = "position:fixed;opacity:0"; document.body.appendChild(t);
+    t.select(); const ok = document.execCommand("copy"); t.remove(); return ok;
+  } catch { return false; }
+}
+// "Data using details": opens the link the admin saved for THIS customer's package
+function openUsage(o) {
+  const cfg = o.configLink || "";
+  const link = o.moreLink || (/^https?:\/\//i.test(cfg) ? cfg : "");
+  if (!link) return toast("The data usage link is not added yet");
+  if (!window.open(link, "_blank", "noopener")) location.href = link;
+}
+// "Copy Config Code": copies the config code / link of this package
+async function copyConfig(o) {
+  if (!o.configLink) return toast("The config code is not added yet");
+  toast((await copyText(o.configLink)) ? "Config code copied" : "Could not copy the config code");
 }
 
 function apCard(o) {
@@ -355,7 +369,7 @@ function apCard(o) {
       ${o.serverName ? `<span>${SVG.server}${esc(o.serverName)}</span>` : ""}
       ${days !== null ? `<span>${SVG.clock}${expired ? "Expired" : days + " day" + (days === 1 ? "" : "s") + " left"}</span>` : ""}
     </div>
-    <button class="btn btn-dark btn-sm ap-more" data-more="${esc(o.id)}">More ${SVG.out}</button>
+    <div class="ap-btns"><button class="btn btn-dark" data-usage="${esc(o.id)}">Data using details ${SVG.out}</button><button class="btn btn-light" data-copy="${esc(o.id)}">Copy Config Code</button></div>
   </div>`;
 }
 
@@ -370,7 +384,8 @@ function renderActivePackages(list, packageLink) {
   box.innerHTML = `
     <div class="ap-head"><h3>Active packages</h3><a class="ap-all" href="active-packages.html">All active packages${list.length > SHOW_ON_HOME ? " (" + list.length + ")" : ""}</a></div>
     <div class="ap-list">${list.slice(0, SHOW_ON_HOME).map(apCard).join("")}</div>`;
-  box.querySelectorAll("[data-more]").forEach((b) => (b.onclick = () => openMore(list.find((o) => o.id === b.dataset.more))));
+  box.querySelectorAll("[data-usage]").forEach((b) => (b.onclick = () => openUsage(list.find((o) => o.id === b.dataset.usage))));
+  box.querySelectorAll("[data-copy]").forEach((b) => (b.onclick = () => copyConfig(list.find((o) => o.id === b.dataset.copy))));
 }
 
 function renderActivity(list) {
