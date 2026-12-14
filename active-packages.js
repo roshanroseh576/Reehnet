@@ -71,7 +71,7 @@ function render() {
     const o = find(b.dataset.usage), cfg = o.configLink || "";
     const link = o.moreLink || (/^https?:\/\//i.test(cfg) ? cfg : "");
     if (!link) return toast("The data usage link is not added yet");
-    if (!window.open(link, "_blank", "noopener")) location.href = link;
+    location.href = "data-usage.html?order=" + encodeURIComponent(o.id);   // opens inside the app (no browser address bar)
   }));
   // "Copy Config Code": vless:// vmess:// trojan:// code (or link)
   box.querySelectorAll("[data-copy]").forEach((b) => (b.onclick = async () => {
