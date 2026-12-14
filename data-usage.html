@@ -7,6 +7,7 @@
   <meta name="referrer" content="no-referrer-when-downgrade">
   <title>Data using details</title>
   <link rel="stylesheet" href="base.css">
+  <link rel="stylesheet" href="index.css">
   <link rel="stylesheet" href="data-usage.css">
 </head>
 <body>
@@ -19,8 +20,9 @@
   </header>
 
   <div class="du-wrap">
-    <div class="du-load" id="load"><span class="spinner"></span><p>Loading…</p></div>
+    <div class="du-native" id="native" hidden></div>
     <iframe id="frame" title="Data using details" allow="clipboard-write" hidden></iframe>
+    <div class="du-load" id="load"><span class="spinner"></span><p>Loading…</p></div>
   </div>
 </div>
 <script type="module" src="data-usage.js"></script>
