@@ -1,8 +1,19 @@
 /* data-usage.css - the customer's data usage page shown INSIDE the app (no browser address bar) */
 html, body { height: 100%; }
 .du-app { display: flex; flex-direction: column; height: 100dvh; min-height: 0; }
-.du-wrap { position: relative; flex: 1; min-height: 0; background: #fff; }
+.du-wrap { position: relative; flex: 1; min-height: 0; background: var(--bg); }
 .du-wrap iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #fff; }
-.du-load { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 12px; color: var(--muted); }
+.du-load { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 12px; color: var(--muted); background: var(--bg); }
 .du-load .spinner { width: 30px; height: 30px; }
 .du-load.err { padding: 24px; text-align: center; }
+
+/* our own page (numbers read through the Worker) */
+.du-native { position: absolute; inset: 0; overflow-y: auto; padding: 16px 18px 40px; display: grid; gap: 14px; align-content: start; }
+.du-native .pkg-mid { grid-template-columns: 110px minmax(0, 1fr); }
+.du-native .donut { width: 110px; height: 110px; }
+.du-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.du-pair .tile b { font-size: 16px; }
+.du-pair .tile { padding: 12px; }
+.du-status { display: inline-block; font-size: 12.5px; font-weight: 700; padding: 3px 10px; border-radius: 8px; background: var(--green-soft); color: var(--green); }
+.du-status.bad { background: #FDECEC; color: var(--red); }
+.du-note { color: var(--muted); font-size: 12.5px; text-align: center; }
