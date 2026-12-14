@@ -9,7 +9,8 @@
 .ap-meta { display: flex; flex-wrap: wrap; gap: 6px 14px; color: var(--soft); font-size: 13px; font-weight: 600; }
 .ap-meta span { display: inline-flex; align-items: center; gap: 5px; }
 .ap-meta svg { width: 15px; height: 15px; }
-.ap-more { justify-self: start; }
+.ap-btns { display: grid; gap: 8px; }
+.ap-btns .btn { width: 100%; padding: 13px 14px; font-size: 14.5px; }
 .chip-red { background: #FDECEC; color: var(--red); }
 
 /* All active packages page */
