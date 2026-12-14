@@ -1,0 +1,8 @@
+/* data-usage.css - the customer's data usage page shown INSIDE the app (no browser address bar) */
+html, body { height: 100%; }
+.du-app { display: flex; flex-direction: column; height: 100dvh; min-height: 0; }
+.du-wrap { position: relative; flex: 1; min-height: 0; background: #fff; }
+.du-wrap iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #fff; }
+.du-load { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 12px; color: var(--muted); }
+.du-load .spinner { width: 30px; height: 30px; }
+.du-load.err { padding: 24px; text-align: center; }
