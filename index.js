@@ -402,4 +402,87 @@ function renderActivity(list) {
           <button class="btn btn-danger" data-cancel="${esc(o.id)}">Cancel order</button></div>` : ""}
     </div>`;
   }).join("");
-  if (!activityShown) {                // first draw: cards a
+  if (!activityShown) {                // first draw: cards appear one by one
+    box.querySelectorAll(".act").forEach((el, i) => { el.classList.add("reveal"); el.style.animationDelay = i * 130 + "ms"; });
+    activityShown = true;
+  }
+  box.querySelectorAll("[data-cancel]").forEach((b) => (b.onclick = async () => {
+    const ok = await confirmBox({ title: "Cancel order?", message: "This order will be cancelled.", okText: "OK", cancelText: "Cancel" });
+    if (ok) await updateDoc(doc(db, "orders", b.dataset.cancel), { status: "cancelled", cancelledAt: serverTimestamp() });
+  }));
+}
+
+const BANNER_COLORS = [["#FF8A3D", "#FF5A5F"], ["#22B8CF", "#5C6FFF"], ["#8B5CF6", "#5C6FFF"], ["#0FC16E", "#22B8CF"]];
+const hex = (c) => (/^#[0-9a-f]{3,8}$/i.test(c || "") ? c : "");
+
+function slideHTML(b, i) {
+  const [a, c] = BANNER_COLORS[i % BANNER_COLORS.length];
+  return `<article class="slide ${b.imageUrl ? "has-img" : ""}" style="--a:${hex(b.colorFrom) || a};--b:${hex(b.colorTo) || c}">
+    ${b.imageUrl ? `<img class="slide-bg" src="${esc(thumb(b.imageUrl, 900))}" alt="">` : ""}<span class="slide-shade"></span>
+    <div class="slide-body">
+      ${b.badge ? `<span class="slide-badge">${esc(b.badge)}</span>` : ""}
+      <h4>${esc(b.title)}</h4>
+      ${b.subtitle ? `<p>${esc(b.subtitle)}</p>` : ""}
+      ${b.buttonText ? `<a class="slide-btn" href="${esc(b.link || "#")}">${esc(b.buttonText)}<svg viewBox="0 0 24 24"><path d="M7 17L17 7M8 7h9v9"/></svg></a>` : ""}
+    </div></article>`;
+}
+
+// banners arrive 3 at a time, slide in one by one, and the carousel scrolls by itself
+async function loadBanners() {
+  const track = $("carousel"), dots = $("dots");
+  $("foryou").hidden = false;
+  $("fy-title").textContent = brand.bannerTitle || "For You";
+  track.innerHTML = '<div class="slide sk"></div>';
+  let idx = 0, n = 0, pauseUntil = 0, first = true;
+  const slides = () => [...track.querySelectorAll(".slide:not(.sk)")];
+  const drawDots = () => { dots.innerHTML = n > 1 ? Array.from({ length: n }, (_, i) => `<i class="${i === idx ? "on" : ""}"></i>`).join("") : ""; };
+  const goTo = (i) => {
+    const s = slides();
+    if (s.length < 2) return;
+    idx = (i + s.length) % s.length;
+    track.scrollTo({ left: s[idx].offsetLeft - s[0].offsetLeft, behavior: "smooth" });
+    drawDots();
+  };
+  track.onscroll = () => {
+    const s = slides();
+    if (s.length < 2) return;
+    const i = Math.min(s.length - 1, Math.max(0, Math.round(track.scrollLeft / (s[1].offsetLeft - s[0].offsetLeft))));
+    if (i !== idx) { idx = i; drawDots(); }
+  };
+  ["touchstart", "pointerdown", "wheel"].forEach((ev) => track.addEventListener(ev, () => { pauseUntil = Date.now() + 6000; }, { passive: true }));
+  clearInterval(fyTimer);
+  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    fyTimer = setInterval(() => { if (!document.hidden && Date.now() > pauseUntil) goTo(idx + 1); }, 4000);
+  }
+  try {
+    await streamPages(query(collection(db, "banners"), orderBy("sortOrder")), 3, async (page) => {
+      if (first) { track.innerHTML = ""; first = false; }
+      for (const b of page.filter((x) => x.active !== false)) {
+        track.insertAdjacentHTML("beforeend", slideHTML(b, n));
+        track.lastElementChild.classList.add("reveal");
+        n++; drawDots();
+        await sleep(160);
+      }
+    });
+  } catch (e) { console.error(e); }
+  if (!n) $("foryou").hidden = true;
+}
+
+async function loadQuickLinks() {
+  const box = $("quick");
+  box.innerHTML = Array.from({ length: 4 }, () => '<div class="skel q-sk"></div>').join("");
+  let first = true;
+  try {
+    await streamPages(query(collection(db, "quickLinks")), 12, async (page) => {
+      if (first) { box.innerHTML = ""; first = false; }
+      await appendOneByOne(box, page.filter((q) => q.active !== false).sort((x, y) => (x.sortOrder ?? 999) - (y.sortOrder ?? 999)), (q) => {
+        const ico = /^(https?:|data:)/.test(q.icon || "") ? `<img src="${esc(q.icon)}" alt="">` : esc(q.icon || "🔗");
+        return `<a href="${esc(q.link || "#")}"><span class="q-ico">${ico}</span>${esc(q.title)}</a>`;
+      });
+    });
+  } catch (e) { console.error(e); }
+  if (first) box.innerHTML = "";
+}
+
+// start the page only after every function and constant above is defined
+boot();
