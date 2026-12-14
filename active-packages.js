@@ -1,4 +1,5 @@
-// active-packages.js (CUSTOMER) - every active package of this customer, each in the full card (usage, days left, config, renew)
+// active-packages.js (CUSTOMER) - every active package of this customer:
+// package name, valid days, days left, expiry date, "Data using details" (opens its link) and "Copy Config Code"
 import { db, doc, getDoc, collection, query, where, limit, onSnapshot, esc, toDate, getSession, toast } from "./firebase-init.js";
 
 const $ = (id) => document.getElementById(id);
@@ -17,20 +18,21 @@ const SVG = {
   bad: '<svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   out: '<svg class="i" viewBox="0 0 24 24"><path d="M7 17L17 7M8 7h9v9"/></svg>'
 };
-const gb = (n) => `${Number(Number(n || 0).toFixed(1))} GB`;
 let packageLink = "package.html", orders = [];
 
-function cardHTML(o, i) {
-  const total = Number(o.dataTotalGB || 0);          // 0 = unlimited
-  const used = Number(o.dataUsedGB || 0);
-  const left = Math.max(0, total - used);
-  const pct = total ? Math.min(100, Math.round((used / total) * 100)) : 0;
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch { /* try the old way */ }
+  try {
+    const t = document.createElement("textarea");
+    t.value = text; t.style.cssText = "position:fixed;opacity:0"; document.body.appendChild(t);
+    t.select(); const ok = document.execCommand("copy"); t.remove(); return ok;
+  } catch { return false; }
+}
+
+function cardHTML(o) {
   const exp = toDate(o.expiryDate);
   const days = exp ? Math.ceil((exp - Date.now()) / 86400000) : null;
   const expired = days !== null && days <= 0;
-  const C = 2 * Math.PI * 42;                         // donut circumference (r = 42)
-  const link = o.configLink || "";
-  const isWeb = /^https?:\/\//i.test(link);
   return `
     <div class="pkg">
       <div class="pkg-top">
@@ -41,35 +43,15 @@ function cardHTML(o, i) {
         ${o.serverName ? `<span>${SVG.server}${esc(o.serverName)}</span>` : ""}
         <span>${SVG.globe}${esc(o.protocol || "V2RAY")}</span>
       </div>
-      <div class="pkg-mid">
-        <div class="donut">
-          <svg viewBox="0 0 100 100">
-            <defs><linearGradient id="g${i}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5C6FFF"/><stop offset="1" stop-color="#9B6BFF"/></linearGradient></defs>
-            <circle class="bg" cx="50" cy="50" r="42"/>
-            <circle class="fg" style="stroke:url(#g${i})" cx="50" cy="50" r="42" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - pct / 100)}"/>
-          </svg>
-          <div class="donut-text"><b>${total ? pct + "%" : "∞"}</b><small>USED</small></div>
-        </div>
-        <div class="pkg-right">
-          <div class="tiles">
-            <div class="tile"><small>TOTAL</small><b>${total ? gb(total) : "Unlimited"}</b></div>
-            <div class="tile used"><small>USED</small><b>${gb(used)}</b></div>
-            <div class="tile left"><small>LEFT</small><b>${total ? gb(left) : "-"}</b></div>
-          </div>
-          <div class="bar"><i style="width:${pct}%"></i></div>
-        </div>
-      </div>
       <div class="pkg-info">
         <div class="info"><span class="ico cal">${SVG.cal}</span><div><small>VALID</small><b>${esc(o.validityDays || "-")} Days</b></div></div>
         <div class="info"><span class="ico ${expired ? "bad" : "clock"}">${SVG.clock}</span><div><small>DAYS LEFT</small><b class="${expired ? "bad" : ""}">${days === null ? "-" : expired ? "Expired" : days + " Days"}</b></div></div>
         <div class="info"><span class="ico ${expired ? "bad" : "ok"}">${expired ? SVG.bad : SVG.ok}</span><div><small>EXPIRY</small><b>${exp ? exp.toLocaleDateString("en-CA") : "-"}</b></div></div>
       </div>
-      <div class="pkg-actions">
-        ${link ? (isWeb
-          ? `<a class="btn btn-dark" href="${esc(link)}" target="_blank" rel="noopener">View V2RAY Config ${SVG.out}</a>`
-          : `<button class="btn btn-dark" data-copy="${esc(o.id)}">View V2RAY Config ${SVG.out}</button>`)
-          : `<span></span>`}
-        <a class="btn btn-light" href="${esc(packageLink)}">Renew</a>
+      <div class="ap-btns">
+        <button class="btn btn-dark" data-usage="${esc(o.id)}">Data using details ${SVG.out}</button>
+        <button class="btn btn-light" data-copy="${esc(o.id)}">Copy Config Code</button>
+        <a class="btn btn-ghost" href="${esc(packageLink)}">Renew</a>
       </div>
     </div>`;
 }
@@ -83,10 +65,19 @@ function render() {
   }
   box.innerHTML = orders.map(cardHTML).join("");
   box.querySelectorAll(".pkg").forEach((el, i) => { el.classList.add("reveal"); el.style.animationDelay = i * 110 + "ms"; });
-  // vless:// vmess:// trojan:// links cannot open as a page, so they are copied to the clipboard
+  const find = (id) => orders.find((x) => x.id === id);
+  // "Data using details": the link the admin saved for this customer's package
+  box.querySelectorAll("[data-usage]").forEach((b) => (b.onclick = () => {
+    const o = find(b.dataset.usage), cfg = o.configLink || "";
+    const link = o.moreLink || (/^https?:\/\//i.test(cfg) ? cfg : "");
+    if (!link) return toast("The data usage link is not added yet");
+    if (!window.open(link, "_blank", "noopener")) location.href = link;
+  }));
+  // "Copy Config Code": vless:// vmess:// trojan:// code (or link)
   box.querySelectorAll("[data-copy]").forEach((b) => (b.onclick = async () => {
-    const o = orders.find((x) => x.id === b.dataset.copy);
-    try { await navigator.clipboard.writeText(o.configLink); toast("Config copied"); } catch { toast("Could not copy the config"); }
+    const o = find(b.dataset.copy);
+    if (!o.configLink) return toast("The config code is not added yet");
+    toast((await copyText(o.configLink)) ? "Config code copied" : "Could not copy the config code");
   }));
 }
 
