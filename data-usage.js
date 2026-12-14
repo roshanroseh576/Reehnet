@@ -30,9 +30,6 @@ async function init() {
   frame.onload = () => { $("load").hidden = true; frame.hidden = false; };
   frame.src = link;
   frame.hidden = false;                        // keep it in layout so it loads; the spinner sits on top until it is ready
-  // optional: open the same page in the phone browser (only then the address bar appears)
-  $("ext").hidden = false;
-  $("ext").onclick = () => { if (!window.open(link, "_blank", "noopener")) location.href = link; };
 }
 
 // start the page only after every function and constant above is defined
