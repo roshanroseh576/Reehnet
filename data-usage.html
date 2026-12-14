@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#5C6FFF">
+  <meta name="referrer" content="no-referrer-when-downgrade">
+  <title>Data using details</title>
+  <link rel="stylesheet" href="base.css">
+  <link rel="stylesheet" href="data-usage.css">
+</head>
+<body>
+<div class="app du-app">
+  <header class="topbar">
+    <button class="icon-btn" id="back" aria-label="Back">
+      <svg viewBox="0 0 24 24"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>
+    </button>
+    <h1>Data using details</h1>
+    <button class="icon-btn" id="ext" aria-label="Open in browser" title="Open in browser" hidden>
+      <svg viewBox="0 0 24 24"><path d="M7 17L17 7M8 7h9v9"/></svg>
+    </button>
+  </header>
+
+  <div class="du-wrap">
+    <div class="du-load" id="load"><span class="spinner"></span><p>Loading…</p></div>
+    <iframe id="frame" title="Data using details" allow="clipboard-write" hidden></iframe>
+  </div>
+</div>
+<script type="module" src="data-usage.js"></script>
+</body>
+</html>
