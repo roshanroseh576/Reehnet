@@ -1,21 +1,79 @@
-/* info-page.css - Policy and privacy / About us / Terms and conditions */
-.doc { padding: 18px 18px 60px; }
-.meta { color: var(--muted); font-size: 13px; margin-bottom: 14px; }
-#hero:empty { display: none; }
-.hero { display: grid; justify-items: center; gap: 8px; text-align: center; padding: 6px 0 18px; }
-.hero .logo { width: 76px; height: 76px; border-radius: 22px; font-size: 32px; }
-.hero h2 { font-size: 22px; letter-spacing: -.3px; }
-.hero p { color: var(--soft); font-size: 14px; }
-#content { display: grid; gap: 12px; }
-#content h3 { font-size: 17px; margin-top: 10px; letter-spacing: -.2px; }
-#content p { color: #33405C; line-height: 1.75; font-size: 15px; word-break: break-word; }
-#content ul { display: grid; gap: 8px; padding-left: 20px; color: #33405C; line-height: 1.6; font-size: 15px; }
-#content a, .doc .meta a { color: var(--primary); font-weight: 600; word-break: break-all; }
-.contacts { display: grid; gap: 10px; margin-top: 22px; }
-.contacts:empty { display: none; }
-.contacts h3 { font-size: 16px; margin-bottom: 2px; }
-.c-row { display: flex; align-items: center; gap: 12px; background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; font-weight: 600; font-size: 14px; word-break: break-word; }
-.c-row .ci { width: 36px; height: 36px; border-radius: 11px; background: var(--primary-soft); display: grid; place-items: center; flex: none; }
-.c-row .ci svg { width: 18px; height: 18px; stroke: var(--primary); fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.c-row small { display: block; color: var(--muted); font-weight: 500; font-size: 12px; }
-.empty-doc { text-align: center; color: var(--muted); padding: 40px 10px; }
+// info-page.js (CUSTOMER) - Policy and privacy / Terms and conditions / About us
+// The text is written in the Admin app (Pages) and read from Firebase: pages/{policy | terms | about}.
+// body[data-page] says which one this page is.
+import { db, doc, getDoc, esc, toDate, loadBranding, logoHTML } from "./firebase-init.js";
+
+const $ = (id) => document.getElementById(id);
+const key = document.body.dataset.page;
+
+$("back").onclick = () => (history.length > 1 ? history.back() : (location.href = "index.html"));
+
+const ICON = {
+  phone: '<svg viewBox="0 0 24 24"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/></svg>',
+  whatsapp: '<svg viewBox="0 0 24 24"><path d="M4 20l1.3-4.2A8 8 0 1 1 8.4 18.8z"/><path d="M9 9.5c.3 2 2.5 4.2 4.5 4.5l1.5-1.2-2-1-.8.7c-.8-.3-1.6-1.1-1.9-1.9l.7-.8-1-2z"/></svg>',
+  email: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>',
+  address: '<svg viewBox="0 0 24 24"><path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>',
+  website: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18"/></svg>'
+};
+
+// the admin's simple text -> safe HTML:   "# Heading"   "- bullet"   blank line = new paragraph   **bold**   links become clickable
+function format(src) {
+  const inline = (s) => s
+    .replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>')
+    .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+  const out = [];
+  let ul = [], p = [];
+  const flushUl = () => { if (ul.length) { out.push("<ul>" + ul.map((i) => "<li>" + i + "</li>").join("") + "</ul>"); ul = []; } };
+  const flushP = () => { if (p.length) { out.push("<p>" + p.join("<br>") + "</p>"); p = []; } };
+  for (const raw of String(src || "").split("\n")) {
+    const line = raw.trim();
+    if (!line) { flushUl(); flushP(); continue; }
+    if (line.startsWith("# ")) { flushUl(); flushP(); out.push("<h3>" + inline(esc(line.slice(2))) + "</h3>"); continue; }
+    if (/^[-•] /.test(line)) { flushP(); ul.push(inline(esc(line.slice(2)))); continue; }
+    flushUl(); p.push(inline(esc(line)));
+  }
+  flushUl(); flushP();
+  return out.join("");
+}
+
+function contactRows(d) {
+  const waNum = (v) => { const n = String(v).replace(/\D/g, ""); return n.startsWith("0") ? "94" + n.slice(1) : n; };
+  const rows = [
+    ["phone", "Phone", d.phone, d.phone && "tel:" + String(d.phone).replace(/\s/g, "")],
+    ["whatsapp", "WhatsApp", d.whatsapp, d.whatsapp && "https://wa.me/" + waNum(d.whatsapp)],
+    ["email", "Email", d.email, d.email && "mailto:" + d.email],
+    ["website", "Website", d.website, d.website && (/^https?:/i.test(d.website) ? d.website : "https://" + d.website)],
+    ["address", "Address", d.address, ""]
+  ].filter((r) => r[2]);
+  if (!rows.length) return "";
+  return "<h3>Contact us</h3>" + rows.map(([k, label, value, href]) => {
+    const inner = `<span class="ci">${ICON[k]}</span><div><small>${label}</small>${esc(value)}</div>`;
+    return href ? `<a class="c-row" href="${esc(href)}" target="_blank" rel="noopener">${inner}</a>` : `<div class="c-row">${inner}</div>`;
+  }).join("");
+}
+
+async function init() {
+  const brand = await loadBranding();
+  let d = null;
+  try {
+    const s = await getDoc(doc(db, "pages", key));
+    d = s.exists() ? s.data() : null;
+  } catch (e) {
+    console.error(e);
+    $("content").innerHTML = `<div class="empty-doc">Could not load this page (${esc(e.code || e.message)}).</div>`;
+    return;
+  }
+  if (!d || d.active === false || (!d.content && !d.intro)) {
+    $("content").innerHTML = '<div class="empty-doc">This page has not been added yet.</div>';
+    return;
+  }
+  if (d.title) { $("title").textContent = d.title; document.title = d.title; }
+  $("hero").innerHTML = `<div class="hero">${logoHTML(brand)}<h2>${esc(d.title || "")}</h2>${d.intro ? `<p>${esc(d.intro)}</p>` : ""}</div>`;
+  const when = toDate(d.updatedAt);
+  if (when) { $("meta").hidden = false; $("meta").textContent = "Last updated: " + when.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }); }
+  $("content").innerHTML = format(d.content) || "";
+  $("contacts").innerHTML = contactRows(d);
+}
+
+// start the page only after every function and constant above is defined
+init();
