@@ -96,7 +96,7 @@ function startAuth() {
   // links come from Firebase (settings/app): forgotPinLink, privacyLink, termsLink
   const forgot = brand.forgotPinLink || brand.forgotPasscodeLink;
   ["forgot", "forgot-login"].forEach((id) => { if (forgot) { $(id).href = forgot; $(id).hidden = false; } });
-  [["link-privacy", brand.privacyLink], ["link-terms", brand.termsLink]].forEach(([id, url]) => { if (url) $(id).href = url; else $(id).removeAttribute("href"); });
+  [["link-privacy", brand.privacyLink || "policy-and-privacy.html"], ["link-terms", brand.termsLink || "terms-and-conditions.html"]].forEach(([id, url]) => { if (url) $(id).href = url; else $(id).removeAttribute("href"); });
   const updateAgree = () => { $("signup-btn").disabled = !($("agree-privacy").checked && $("agree-terms").checked); };
   $("agree-privacy").onchange = updateAgree;
   $("agree-terms").onchange = updateAgree;
